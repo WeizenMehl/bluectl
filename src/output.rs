@@ -1,4 +1,4 @@
-use std::sync::mpsc::SyncSender;
+use std::{ env::args_os,sync::mpsc::SyncSender};
 use anyhow::Result;
 use bluectl::{AdapterStatus, DeviceActionResult, SetAdapterResult, ToggleAdapterState};
 use bluer::{AdapterEvent, Device, Adapter};
@@ -22,19 +22,7 @@ pub async  fn print_discovery_stream_thread(discovery_stream:impl Stream<Item = 
     loop{
         tokio::select! {
             Some(evt) = discovery_stream.next() =>{
-                match evt{
-                    AdapterEvent::DeviceAdded(addr) => {
-                        let device = adapter.device(addr)?;
-                        printer_tx.send(format!("Added device:\n\tName:{}\n\tAddress{}",device.alias().await?,addr))?;
-                    }
-                    AdapterEvent::DeviceRemoved(addr) => {
-                        let device = adapter.device(addr)?;
-                        printer_tx.send(format!("Removed device:\n\tName:{}\n\tAddress{}",device.alias().await?,addr))?;
-                    }
-                    AdapterEvent::PropertyChanged(property) => {
-                        printer_tx.send(format!("{:?}",property))?;
-                    }
-                }
+                print_stream(evt,adapter).await?;
             }
 
             _ = &mut rx =>{
@@ -50,20 +38,65 @@ pub async fn print_discovery_stream(discovery_stream:impl Stream<Item = AdapterE
     pin_mut!(discovery_stream);
     loop{
         if let Some(evt) = discovery_stream.next().await{
-            match evt{
-            AdapterEvent::DeviceAdded(addr) => {
-                let device = adapter.device(addr)?;
-                println!("Added device:\n\tName:{}\n\tAddress{}",device.alias().await?,addr);
-            }
-            AdapterEvent::DeviceRemoved(addr) => {
-                let device = adapter.device(addr)?;
-                println!("Removed device:\n\tName:{}\n\tAddress{}",device.alias().await?,addr);
-            }
-            AdapterEvent::PropertyChanged(property) => {
-                println!("{:?}",property);
-            }
+            print_stream(evt,adapter).await?;
         }
+    }
+}
+
+pub async fn print_stream(evt: AdapterEvent,adapter:&Adapter) -> Result<()>{
+    match evt{
+        AdapterEvent::DeviceAdded(addr) => {
+            let device = adapter.device(addr)?;
+            println!("Added device:\n\tName:{}\n\tAddress{}",device.alias().await?,addr);
         }
+        AdapterEvent::DeviceRemoved(addr) => {
+            let device = adapter.device(addr)?;
+            println!("Removed device:\n\tName:{}\n\tAddress{}",device.alias().await?,addr);
+        }
+        AdapterEvent::PropertyChanged(property) => {
+            println!("{:?}",property);
+        }
+    }
+    Ok(())
+}
+
+pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>) -> Result<()>{
+    if args_os().len() > 1{
+        println!("This command can only be run inside the interactive shell");
+        return Ok(());
+    }
+    let mut devices_list: Vec<Device> = Vec::new();
+    pin_mut!(discovery_stream);
+    loop{
+        tokio::select! {
+            Some(evt) = discovery_stream.next() =>{
+                match evt{
+                    AdapterEvent::DeviceAdded(addr) => {
+                        let device = adapter.device(addr)?;
+                        devices_list.push(device);
+
+                    }
+                    AdapterEvent::DeviceRemoved(addr) => {
+                        let device = adapter.device(addr)?;
+
+                        // this is not really efficent
+                        let index = devices_list.iter().position(|x| x.address() == device.address()).unwrap();
+                        devices_list.remove(index);
+
+                    }
+                    AdapterEvent::PropertyChanged(_property) => {
+                        // hohnestly not sure what I should do here
+                    }
+                }
+            }
+
+            _ = &mut rx =>{
+                println!("Stopped discovery");
+                return Ok(());
+            }
+            // Updating status message
+        }
+        
     }
 }
 

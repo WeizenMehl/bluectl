@@ -3,20 +3,22 @@ use bluectl::{
     BluetoothContext, connect, disconnect, init, pair, remove_device, set_adapter, status,
     toggle_discoverable, toggle_discovery, toggle_pairable, toggle_powered,
 };
-use bluer::Address;
+use bluer::{Address};
 use clap::{CommandFactory, Parser, Subcommand};
 use std::{env::args_os, path::PathBuf, time::Duration};
 use tokio::sync::oneshot::{Sender, channel};
-use reedline::{DefaultPrompt, Reedline, Signal, DefaultPromptSegment,ExternalPrinter};
-use std::sync::mpsc::SyncSender;
+use reedline::{Reedline, Signal, ExternalPrinter};
+use std::sync::{mpsc::SyncSender, Arc,RwLock};
+
+mod prompt;
+use prompt::CustomPrompt;
 
 mod output;
 use output::{
     print_adapter_state_toggle, print_device_actions, print_discovery_stream,
-    print_set_adapter_results, print_status,
-};
+    print_set_adapter_results, print_status,print_discovery_stream_thread
 
-use crate::output::print_discovery_stream_thread;
+};
 
 /// A CLI Bluetooth manager
 #[derive(Parser)]
@@ -58,7 +60,6 @@ async fn main() -> Result<()> {
     let mut state_dir = app_context.state_dir;
     let mut sender: Option<Sender<bool>> = None;
 
-    //reedline should replace rustyline
     let printer:ExternalPrinter<String> = ExternalPrinter::new(100);
 
     let printer_tx = printer.sender();
@@ -67,11 +68,7 @@ async fn main() -> Result<()> {
         .with_external_printer(printer)
         .with_poll_interval(Duration::from_millis(100));
 
-    let prompt = DefaultPrompt::new(
-    DefaultPromptSegment::Basic("bluectl".into()),
-    DefaultPromptSegment::Empty,
-    );
-
+    let prompt = CustomPrompt {device_list:Arc::new(RwLock::new(Vec::new()))};
     if args_os().len() > 1{
         let args = Cli::parse();
         call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, printer_tx).await?;
