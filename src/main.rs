@@ -151,7 +151,7 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                         let adapter = bluetooth_context.adapter.clone();
                         let redraw = repaint.clone();
                         tokio::spawn(async move {
-                            discovery_status(discovery_stream, &adapter, rx, device_list, redraw).await;
+                            discovery_status(discovery_stream, &adapter, rx, device_list, redraw).await.expect("Couldnt start discovery");
                         }); 
                     }
 
