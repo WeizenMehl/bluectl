@@ -82,6 +82,10 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
             }
 
             _ = &mut rx =>{
+                let mut devices_list = devices.write().unwrap();
+
+                devices_list.retain(|x| x.alias == "");
+
                 println!("Stopped discovery");
                 return Ok(());
             }
