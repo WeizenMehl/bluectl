@@ -6,17 +6,17 @@ use bluectl::{
 use bluer::{Address};
 use clap::{CommandFactory, Parser, Subcommand};
 use std::{env::args_os, path::PathBuf, time::Duration};
-use tokio::sync::oneshot::{Sender, channel};
-use reedline::{Reedline, Signal, ExternalPrinter};
-use std::sync::{mpsc::SyncSender, Arc,RwLock};
+use tokio::sync::{oneshot::{Sender, channel}};
+use reedline::{ExternalPrinter, Reedline, RepaintSignal, Signal};
+use std::sync::{Arc, RwLock};
 
 mod prompt;
-use prompt::CustomPrompt;
+use prompt::{CustomPrompt, ListedDevice};
 
 mod output;
 use output::{
     print_adapter_state_toggle, print_device_actions, print_discovery_stream,
-    print_set_adapter_results, print_status,print_discovery_stream_thread
+    print_set_adapter_results, print_status, discovery_status
 
 };
 
@@ -62,16 +62,20 @@ async fn main() -> Result<()> {
 
     let printer:ExternalPrinter<String> = ExternalPrinter::new(100);
 
-    let printer_tx = printer.sender();
-
     let mut line_editor = Reedline::create()
         .with_external_printer(printer)
         .with_poll_interval(Duration::from_millis(100));
 
-    let prompt = CustomPrompt {device_list:Arc::new(RwLock::new(Vec::new()))};
+    let repaint = line_editor.repaint_signal();
+
+    let device_list = Arc::new(RwLock::new(Vec::new()));
+
+    let device = device_list.clone();
+
+    let prompt = CustomPrompt {device_list:device};
     if args_os().len() > 1{
         let args = Cli::parse();
-        call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, printer_tx).await?;
+        call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list).await?;
     }
     else{
         loop {
@@ -98,7 +102,7 @@ async fn main() -> Result<()> {
                 &_ => {
                     match Cli::try_parse_from(command) {
                         Ok(args) => {
-                            match call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, printer_tx.clone()).await{
+                            match call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list.clone()).await{
                                 Ok(None) => {}
                                 Ok(tx) => sender = tx,
                                 Err(err) => println!("{}",err),
@@ -127,7 +131,7 @@ async fn main() -> Result<()> {
 }
 
 
-pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContext,state_dir: &mut PathBuf ,sender: &mut Option<Sender<bool>>,printer_tx: SyncSender<String>) -> Result<Option<Sender<bool>>>{
+pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContext,state_dir: &mut PathBuf ,sender: &mut Option<Sender<bool>>,repaint: &RepaintSignal, device_list: Arc<RwLock<Vec<ListedDevice>>>) -> Result<Option<Sender<bool>>>{
     match args.command{
         Commands::Status => print_status(&status(&bluetooth_context).await?)?,
         Commands::SetAdapter {adapter_name} => print_set_adapter_results(&set_adapter(&mut bluetooth_context,state_dir, &adapter_name).await?)?,
@@ -145,9 +149,9 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
 
                     else{
                         let adapter = bluetooth_context.adapter.clone();
-
+                        let redraw = repaint.clone();
                         tokio::spawn(async move {
-                            print_discovery_stream_thread(discovery_stream,&adapter,&printer_tx, rx).await.expect("Couldn't start discovery");
+                            discovery_status(discovery_stream, &adapter, rx, device_list, redraw).await;
                         }); 
                     }
 
