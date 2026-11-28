@@ -1,4 +1,4 @@
-use std::{ env::args_os, sync::{Arc,RwLock, mpsc::SyncSender}};
+use std::sync::{Arc,RwLock};
 use anyhow::Result;
 use bluectl::{AdapterStatus, DeviceActionResult, SetAdapterResult, ToggleAdapterState};
 use bluer::{AdapterEvent, Device, Adapter};

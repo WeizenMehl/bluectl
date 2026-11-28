@@ -1,5 +1,4 @@
-use bluer::{Address, Device};
-use futures::stream::iter;
+use bluer::Address;
 use reedline::{Prompt};
 use std::{sync::{Arc,RwLock},borrow::Cow};
 
@@ -28,7 +27,7 @@ impl Prompt for CustomPrompt{
         let mut output = String::new();
 
         for device in devies.iter(){
-            output.push_str(&device.alias);
+            output.push_str(format!("Name:{},Address:{}\n", device.alias, device.addr).as_str());
         }
 
         Cow::Owned(output)
