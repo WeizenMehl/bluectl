@@ -1,16 +1,37 @@
-use bluer::Device;
+use bluer::{Address, Device};
+use futures::stream::iter;
 use reedline::{Prompt};
 use std::{sync::{Arc,RwLock},borrow::Cow};
 
+pub struct ListedDevice{
+    pub alias: String,
+    pub addr: Address,
+}
+impl ListedDevice{
+    pub  async  fn new(alias: String, addr: Address) -> Self{
+        Self {
+            alias,
+            addr,
+        }
+    }
+}
+
 pub struct CustomPrompt{
-    pub device_list: Arc<RwLock<Vec<Device>>>,
+    pub device_list: Arc<RwLock<Vec<ListedDevice>>>,
 }
 
 impl Prompt for CustomPrompt{
     fn render_prompt_left(&self) -> Cow<'_, str> {
+        
+        let devies = self.device_list.read().unwrap();
 
+        let mut output = String::new();
 
-        Cow::Borrowed("bluectl>")
+        for device in devies.iter(){
+            output.push_str(&device.alias);
+        }
+
+        Cow::Owned(output)
     }
 
     fn render_prompt_right(&self) -> Cow<'_, str> {
@@ -18,7 +39,7 @@ impl Prompt for CustomPrompt{
     }
 
     fn render_prompt_indicator(&self, _prompt_mode: reedline::PromptEditMode) -> Cow<'_, str> {
-        Cow::Borrowed("")
+        Cow::Borrowed("bluectl>")
     }
 
     fn render_prompt_multiline_indicator(&self) -> Cow<'_, str> {
