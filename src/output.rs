@@ -46,9 +46,9 @@ pub async fn print_stream(evt: AdapterEvent,adapter:&Adapter) -> Result<()>{
     Ok(())
 }
 
-pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>, devices: Arc<RwLock<Vec<ListedDevice>>>, mode_thread: Arc<RwLock<String>> , repaint: RepaintSignal) -> Result<()>{
+pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>, devices: Arc<RwLock<Vec<ListedDevice>>>, mode_thread: Arc<RwLock<Option<String>>> , repaint: RepaintSignal) -> Result<()>{
     pin_mut!(discovery_stream);
-    let mut mode_temp = String::new();
+    let mut mode_temp = Some(String::new());
     loop{
         tokio::select! {
             Some(evt) = discovery_stream.next() =>{
@@ -63,16 +63,16 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
                         {
                             let mut devices_list = devices.write().unwrap();
                             let mode = mode_thread.read().unwrap().clone();
-                            match mode.as_str(){
-                                "all" => {
-                                    devices_list.push(listed_device);
-                                }
-                                "name" => {
-                                    if listed_device.alias != listed_device.addr.to_string() {
+                            match mode{
+                                Some(mode) =>{
+                                    if mode == "all"{
+                                        devices_list.push(listed_device);
+                                    }
+                                    else if mode == "name" && listed_device.alias != listed_device.addr.to_string(){
                                         devices_list.push(listed_device);
                                     }
                                 }
-                                &_ => {}
+                                None =>{}
                             }
                         }
                     }
@@ -105,15 +105,19 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
         }
         let mut devices_list = devices.write().unwrap();
         let mode = mode_thread.read().unwrap().clone();
-        if mode_temp != mode{
-            match mode.as_str(){
-                "name" => {
-                    devices_list.retain(|x| x.alias != x.addr.to_string());
-                }
-                &_ => {}
-            }
 
-        }
+
+        
+        if mode_temp != mode{
+            match mode{
+                Some(mode) => {
+                    if mode == "name"{
+                        devices_list.retain(|x| x.alias != x.addr.to_string());
+                    }
+                }
+                None => {}
+            }
+        } 
         mode_temp = mode_thread.write().unwrap().clone();
         repaint.request_repaint();
     }

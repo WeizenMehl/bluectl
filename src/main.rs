@@ -9,6 +9,7 @@ use std::{env::args_os, path::PathBuf, time::Duration};
 use tokio::sync::{oneshot::{Sender, channel}};
 use reedline::{ExternalPrinter, Reedline, RepaintSignal, Signal};
 use std::sync::{Arc, RwLock};
+use shlex::split;
 
 mod prompt;
 use prompt::{CustomPrompt, ListedDevice};
@@ -38,7 +39,7 @@ enum Commands{
     ToggleDiscoverable,
     TogglePairable,
     ToggleDiscoveryStream{
-        mode: String,
+        mode: Option<String>,
     },
     Pair{
         addr: Address,
@@ -87,7 +88,7 @@ async fn main() -> Result<()> {
 
             match sig {
             Ok(Signal::Success(buffer)) => {
-                command.extend(buffer.lines().map(String::from));
+                command.extend(split(&buffer).unwrap());
                 match command[1].as_str(){
                 "exit" => {
                     return Ok(());
@@ -162,7 +163,7 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                     return Ok(Some(tx));
                 }
                 Ok(None) => {
-                    if let Some(tx) = sender.take() && mode == "" {
+                    if let Some(tx) = sender.take() && mode == None {
                         tx.send(true).unwrap();
                     }
                 }
