@@ -27,7 +27,7 @@ impl Prompt for CustomPrompt{
         let mut output = String::new();
 
         for device in devies.iter(){
-            output.push_str(format!("Name:{},Address:{}\n", device.alias, device.addr).as_str());
+            output.push_str(format!("Name: {},Address: {}\n", device.alias, device.addr).as_str());
         }
 
         Cow::Owned(output)

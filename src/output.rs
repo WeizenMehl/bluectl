@@ -68,11 +68,13 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
                                     if mode == "all"{
                                         devices_list.push(listed_device);
                                     }
-                                    else if mode == "name" && listed_device.alias != listed_device.addr.to_string(){
+                                    else if mode == "name" && listed_device.alias.replace("-",":") != listed_device.addr.to_string(){
                                         devices_list.push(listed_device);
                                     }
                                 }
-                                None =>{}
+                                None =>{
+                                    devices_list.push(listed_device);
+                                }
                             }
                         }
                     }
@@ -82,8 +84,13 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
                         let mut devices_list = devices.write().unwrap();
 
                         // this is not really efficent
-                        let index = devices_list.iter().position(|x| x.addr == device.address()).unwrap();
-                        devices_list.remove(index);
+                        let index = devices_list.iter().position(|x| x.addr == device.address());
+                        match index{
+                            Some(index) => {
+                                devices_list.remove(index);
+                            }
+                            None => {}
+                        }
                         }
 
                     }
@@ -112,7 +119,7 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
             match mode{
                 Some(mode) => {
                     if mode == "name"{
-                        devices_list.retain(|x| x.alias != x.addr.to_string());
+                        devices_list.retain(|x| x.alias.replace("-",":") != x.addr.to_string());
                     }
                 }
                 None => {}
