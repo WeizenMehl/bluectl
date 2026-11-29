@@ -37,7 +37,9 @@ enum Commands{
     TogglePowered,
     ToggleDiscoverable,
     TogglePairable,
-    ToggleDiscoveryStream,
+    ToggleDiscoveryStream{
+        mode: String,
+    },
     Pair{
         addr: Address,
     },
@@ -138,7 +140,7 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
         Commands::TogglePowered => print_adapter_state_toggle(&toggle_powered(&bluetooth_context).await?, "powered")?,
         Commands::ToggleDiscoverable => print_adapter_state_toggle(&toggle_discoverable(&bluetooth_context).await?, "discoverable")?,
         Commands::TogglePairable => print_adapter_state_toggle(&toggle_pairable(&bluetooth_context).await?, "pairable")?,
-        Commands::ToggleDiscoveryStream => {
+        Commands::ToggleDiscoveryStream{mode} => {
             match toggle_discovery(&bluetooth_context).await{
                 Ok(Some(discovery_stream)) => {
                     let (tx, rx) = channel::<bool>();
@@ -150,20 +152,22 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                     else{
                         let adapter = bluetooth_context.adapter.clone();
                         let redraw = repaint.clone();
+                        let mode_threat = Arc::new(RwLock::new(mode));
+
                         tokio::spawn(async move {
-                            discovery_status(discovery_stream, &adapter, rx, device_list, redraw).await.expect("Couldnt start discovery");
+                            discovery_status(discovery_stream, &adapter, rx, device_list,mode_threat, redraw).await.expect("Couldnt start discovery");
                         }); 
                     }
 
                     return Ok(Some(tx));
                 }
                 Ok(None) => {
-                    if let Some(tx) = sender.take() {
+                    if let Some(tx) = sender.take() && mode == "" {
                         tx.send(true).unwrap();
                     }
                 }
-                Err(e) => println!("Error:{}", e), 
-            }    
+                Err(e) => println!("Error:{}", e),  
+            }
         },
         Commands::Pair {addr} => print_device_actions(&pair(&bluetooth_context, addr).await?, "paired").await?,
         Commands::Connect { addr } => print_device_actions(&connect(&bluetooth_context, addr).await?, "connected").await?,
