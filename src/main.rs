@@ -6,7 +6,7 @@ use bluectl::{
 use bluer::{Address};
 use clap::{CommandFactory, Parser, Subcommand};
 use std::{env::args_os, path::PathBuf, time::Duration};
-use tokio::sync::{oneshot::{Sender, channel}};
+use tokio::sync::{oneshot::{Sender, channel}, watch};
 use reedline::{ExternalPrinter, Reedline, RepaintSignal, Signal};
 use std::sync::{Arc, RwLock};
 use shlex::split;
@@ -78,10 +78,10 @@ async fn main() -> Result<()> {
     let prompt = CustomPrompt {device_list:device};
     if args_os().len() > 1{
         let args = Cli::parse();
-        call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list, Arc::new(RwLock::new(None))).await?;
+        call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list, &watch::channel(None).0).await?;
     }
     else{
-        let mode_threat = Arc::new(RwLock::new(Some(String::new())));
+        let (mode_tx, _) = watch::channel(Some(String::new()));
         loop {
             let mut command: Vec<String> = vec!["bluectl".to_string()];
 
@@ -106,7 +106,7 @@ async fn main() -> Result<()> {
                 &_ => {
                     match Cli::try_parse_from(command) {
                         Ok(args) => {
-                            match call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list.clone(), mode_threat.clone()).await{
+                            match call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list.clone(), &mode_tx).await{
                                 Ok(None) => {}
                                 Ok(tx) => sender = tx,
                                 Err(err) => println!("{}",err),
@@ -135,7 +135,7 @@ async fn main() -> Result<()> {
 }
 
 
-pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContext,state_dir: &mut PathBuf ,sender: &mut Option<Sender<bool>>,repaint: &RepaintSignal, device_list: Arc<RwLock<Vec<ListedDevice>>>,mode_threat: Arc<RwLock<Option<String>>>) -> Result<Option<Sender<bool>>>{
+pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContext,state_dir: &mut PathBuf ,sender: &mut Option<Sender<bool>>,repaint: &RepaintSignal, device_list: Arc<RwLock<Vec<ListedDevice>>>,mode_tx: &watch::Sender<Option<String>>) -> Result<Option<Sender<bool>>>{
     match args.command{
         Commands::Status => print_status(&status(&bluetooth_context).await?)?,
         Commands::SetAdapter {adapter_name} => print_set_adapter_results(&set_adapter(&mut bluetooth_context,state_dir, &adapter_name).await?)?,
@@ -143,7 +143,7 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
         Commands::ToggleDiscoverable => print_adapter_state_toggle(&toggle_discoverable(&bluetooth_context).await?, "discoverable")?,
         Commands::TogglePairable => print_adapter_state_toggle(&toggle_pairable(&bluetooth_context).await?, "pairable")?,
         Commands::ToggleDiscoveryStream{mode} => {
-            *mode_threat.write().unwrap() = mode.clone();
+            mode_tx.send_replace(mode.clone());
             match toggle_discovery(&bluetooth_context).await{
                 Ok(Some(discovery_stream)) => {
                     let (tx, rx) = channel::<bool>();
@@ -155,9 +155,10 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                     else{
                         let adapter = bluetooth_context.adapter.clone();
                         let redraw = repaint.clone();
+                        let mode_rx = mode_tx.subscribe();
 
                         tokio::spawn(async move {
-                            discovery_status(discovery_stream, &adapter, rx, device_list,mode_threat, redraw).await.expect("Couldnt start discovery");
+                            discovery_status(discovery_stream, &adapter, rx, device_list,mode_rx, redraw).await.expect("Couldnt start discovery");
                         }); 
                     }
 
@@ -167,7 +168,7 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                     if mode.is_some(){
                         return Ok(None);
                     }
-                    else if  let Some(tx) = sender.take() && mode_threat.read().unwrap().clone() == None{
+                    else if  let Some(tx) = sender.take() && mode_tx.borrow().is_none(){
                         tx.send(true).unwrap();
                     }
                 }

@@ -4,7 +4,7 @@ use bluectl::{AdapterStatus, DeviceActionResult, SetAdapterResult, ToggleAdapter
 use bluer::{AdapterEvent, Device, Adapter};
 use futures::{Stream, StreamExt, pin_mut};
 use reedline::RepaintSignal;
-use tokio::sync::{oneshot::Receiver};
+use tokio::sync::{oneshot::Receiver, watch};
 
 use crate::prompt::ListedDevice;
 
@@ -46,9 +46,8 @@ pub async fn print_stream(evt: AdapterEvent,adapter:&Adapter) -> Result<()>{
     Ok(())
 }
 
-pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>, devices: Arc<RwLock<Vec<ListedDevice>>>, mode_thread: Arc<RwLock<Option<String>>> , repaint: RepaintSignal) -> Result<()>{
+pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>, devices: Arc<RwLock<Vec<ListedDevice>>>, mut mode_rx: watch::Receiver<Option<String>>, repaint: RepaintSignal) -> Result<()>{
     pin_mut!(discovery_stream);
-    let mut mode_temp = Some(String::new());
     loop{
         tokio::select! {
             Some(evt) = discovery_stream.next() =>{
@@ -62,7 +61,7 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
 
                         {
                             let mut devices_list = devices.write().unwrap();
-                            let mode = mode_thread.read().unwrap().clone();
+                            let mode = mode_rx.borrow().clone();
                             match mode{
                                 Some(mode) =>{
                                     if mode == "all"{
@@ -100,6 +99,14 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
                 }
             }
 
+            Ok(()) = mode_rx.changed() =>{
+                let mode = mode_rx.borrow_and_update().clone();
+                if mode.as_deref() == Some("name"){
+                    devices.write().unwrap()
+                        .retain(|x| x.alias.replace("-",":") != x.addr.to_string());
+                }
+            }
+
             _ = &mut rx =>{
                 let mut devices_list = devices.write().unwrap();
 
@@ -108,24 +115,7 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
                 println!("Stopped discovery");
                 return Ok(());
             }
-            
         }
-        let mut devices_list = devices.write().unwrap();
-        let mode = mode_thread.read().unwrap().clone();
-
-
-        
-        if mode_temp != mode{
-            match mode{
-                Some(mode) => {
-                    if mode == "name"{
-                        devices_list.retain(|x| x.alias.replace("-",":") != x.addr.to_string());
-                    }
-                }
-                None => {}
-            }
-        } 
-        mode_temp = mode_thread.write().unwrap().clone();
         repaint.request_repaint();
     }
 }
