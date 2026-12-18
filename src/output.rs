@@ -4,7 +4,7 @@ use bluectl::{AdapterStatus, DeviceActionResult, SetAdapterResult, ToggleAdapter
 use bluer::{AdapterEvent, Device, Adapter};
 use futures::{Stream, StreamExt, pin_mut};
 use reedline::RepaintSignal;
-use tokio::sync::{oneshot::Receiver, watch};
+use tokio::sync::oneshot::Receiver;
 
 use crate::prompt::ListedDevice;
 

@@ -12,7 +12,7 @@ use std::sync::{Arc, RwLock};
 use shlex::split;
 
 mod prompt;
-use prompt::{CustomPrompt, ListedDevice};
+use prompt::{CustomPrompt, FilterMode, ListedDevice};
 
 mod output;
 use output::{
@@ -39,7 +39,8 @@ enum Commands{
     ToggleDiscoverable,
     TogglePairable,
     ToggleDiscoveryStream{
-        mode: Option<String>,
+        /// Which devices to show; without it the discovery is toggled off/on
+        mode: Option<FilterMode>,
     },
     Pair{
         addr: Address,
@@ -72,7 +73,7 @@ async fn main() -> Result<()> {
     let repaint = line_editor.repaint_signal();
 
     let device_list = Arc::new(RwLock::new(Vec::new()));
-    let (mode_tx, mode_rx) = watch::channel(Some(String::new()));
+    let (mode_tx, mode_rx) = watch::channel(FilterMode::default());
 
 
     let device = device_list.clone();
@@ -80,7 +81,7 @@ async fn main() -> Result<()> {
     let prompt = CustomPrompt {device_list:device,mode: mode_rx};
     if args_os().len() > 1{
         let args = Cli::parse();
-        call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list, &watch::channel(None).0).await?;
+        call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list, &mode_tx).await?;
     }
     else{
         loop {
@@ -136,7 +137,7 @@ async fn main() -> Result<()> {
 }
 
 
-pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContext,state_dir: &mut PathBuf ,sender: &mut Option<Sender<bool>>,repaint: &RepaintSignal, device_list: Arc<RwLock<Vec<ListedDevice>>>,mode_tx: &watch::Sender<Option<String>>) -> Result<Option<Sender<bool>>>{
+pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContext,state_dir: &mut PathBuf ,sender: &mut Option<Sender<bool>>,repaint: &RepaintSignal, device_list: Arc<RwLock<Vec<ListedDevice>>>,mode_tx: &watch::Sender<FilterMode>) -> Result<Option<Sender<bool>>>{
     match args.command{
         Commands::Status => print_status(&status(&bluetooth_context).await?)?,
         Commands::SetAdapter {adapter_name} => print_set_adapter_results(&set_adapter(&mut bluetooth_context,state_dir, &adapter_name).await?)?,
@@ -144,7 +145,7 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
         Commands::ToggleDiscoverable => print_adapter_state_toggle(&toggle_discoverable(&bluetooth_context).await?, "discoverable")?,
         Commands::TogglePairable => print_adapter_state_toggle(&toggle_pairable(&bluetooth_context).await?, "pairable")?,
         Commands::ToggleDiscoveryStream{mode} => {
-            mode_tx.send_replace(mode.clone());
+            mode_tx.send_replace(mode.unwrap_or_default());
             match toggle_discovery(&bluetooth_context).await{
                 Ok(Some(discovery_stream)) => {
                     let (tx, rx) = channel::<bool>();
@@ -168,7 +169,7 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                     if mode.is_some(){
                         return Ok(None);
                     }
-                    else if  let Some(tx) = sender.take() && mode_tx.borrow().is_none(){
+                    else if let Some(tx) = sender.take(){
                         tx.send(true).unwrap();
                     }
                 }
