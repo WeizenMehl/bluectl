@@ -46,7 +46,7 @@ pub async fn print_stream(evt: AdapterEvent,adapter:&Adapter) -> Result<()>{
     Ok(())
 }
 
-pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>, devices: Arc<RwLock<Vec<ListedDevice>>>, mut mode_rx: watch::Receiver<Option<String>>, repaint: RepaintSignal) -> Result<()>{
+pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>, devices: Arc<RwLock<Vec<ListedDevice>>>, repaint: RepaintSignal) -> Result<()>{
     pin_mut!(discovery_stream);
     loop{
         tokio::select! {
@@ -61,20 +61,7 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
 
                         {
                             let mut devices_list = devices.write().unwrap();
-                            let mode = mode_rx.borrow().clone();
-                            match mode{
-                                Some(mode) =>{
-                                    if mode == "all"{
-                                        devices_list.push(listed_device);
-                                    }
-                                    else if mode == "name" && listed_device.alias.replace("-",":") != listed_device.addr.to_string(){
-                                        devices_list.push(listed_device);
-                                    }
-                                }
-                                None =>{
-                                    devices_list.push(listed_device);
-                                }
-                            }
+                            devices_list.push(listed_device);
                         }
                     }
                     AdapterEvent::DeviceRemoved(addr) => {
@@ -96,14 +83,6 @@ pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>,
                     AdapterEvent::PropertyChanged(_property) => {
                         // hohnestly not sure what I should do here
                     }
-                }
-            }
-
-            Ok(()) = mode_rx.changed() =>{
-                let mode = mode_rx.borrow_and_update().clone();
-                if mode.as_deref() == Some("name"){
-                    devices.write().unwrap()
-                        .retain(|x| x.alias.replace("-",":") != x.addr.to_string());
                 }
             }
 

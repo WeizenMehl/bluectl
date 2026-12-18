@@ -1,6 +1,7 @@
 use bluer::Address;
 use reedline::{Prompt};
 use std::{sync::{Arc,RwLock},borrow::Cow};
+use tokio::sync::watch;
 
 pub struct ListedDevice{
     pub alias: String,
@@ -17,17 +18,23 @@ impl ListedDevice{
 
 pub struct CustomPrompt{
     pub device_list: Arc<RwLock<Vec<ListedDevice>>>,
+    pub mode: watch::Receiver<Option<String>>,
 }
 
 impl Prompt for CustomPrompt{
     fn render_prompt_left(&self) -> Cow<'_, str> {
         
-        let devies = self.device_list.read().unwrap();
+        let devices = self.device_list.read().unwrap();
+        let mode = self.mode.borrow();
 
         let mut output = String::new();
 
-        for device in devies.iter(){
-            output.push_str(format!("Name: {},Address: {}\n", device.alias, device.addr).as_str());
+        for device in devices.iter().filter(|d| 
+            match mode.as_deref() {
+                Some("name") => d.alias.replace('-', ":") != d.addr.to_string(),
+                _ => true,
+        }){
+            output.push_str(&format!("Name: {},Address: {}\n", device.alias, device.addr));
         }
 
         Cow::Owned(output)

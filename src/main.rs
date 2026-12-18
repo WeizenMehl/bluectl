@@ -72,16 +72,17 @@ async fn main() -> Result<()> {
     let repaint = line_editor.repaint_signal();
 
     let device_list = Arc::new(RwLock::new(Vec::new()));
+    let (mode_tx, mode_rx) = watch::channel(Some(String::new()));
+
 
     let device = device_list.clone();
-
-    let prompt = CustomPrompt {device_list:device};
+    
+    let prompt = CustomPrompt {device_list:device,mode: mode_rx};
     if args_os().len() > 1{
         let args = Cli::parse();
         call_commands(args, &mut bluetooth_context,&mut state_dir ,&mut sender, &repaint, device_list, &watch::channel(None).0).await?;
     }
     else{
-        let (mode_tx, _) = watch::channel(Some(String::new()));
         loop {
             let mut command: Vec<String> = vec!["bluectl".to_string()];
 
@@ -155,10 +156,9 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                     else{
                         let adapter = bluetooth_context.adapter.clone();
                         let redraw = repaint.clone();
-                        let mode_rx = mode_tx.subscribe();
 
                         tokio::spawn(async move {
-                            discovery_status(discovery_stream, &adapter, rx, device_list,mode_rx, redraw).await.expect("Couldnt start discovery");
+                            discovery_status(discovery_stream, &adapter, rx, device_list, redraw).await.expect("Couldnt start discovery");
                         }); 
                     }
 
