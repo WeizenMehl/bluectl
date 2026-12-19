@@ -32,27 +32,54 @@ pub struct  Cli{
 
 #[derive(Subcommand)]
 enum Commands{
+    /// Show the state of all adapters
     Status,
+
+    /// Select the adapter used for all action
     SetAdapter{
+        /// Name of the adapter, e.g. hci0
         adapter_name: String,
     },
+
+    /// Turn the adapter on or off
     TogglePowered,
+
+    /// Toggle if the adapter can be discoverd by other devces
     ToggleDiscoverable,
+
+    /// Toggle if the adapter is pairable
     TogglePairable,
+
+    /// Start/stop discovery, or change which devices are shown
+    /// Without MODE, discovery is toggled. With MODE while discovery is
+    /// running, only the filter changes
     ToggleDiscoveryStream{
-        /// Which devices to show; without it the discovery is toggled off/on
+        /// Which devices to show; without it the discovery is toggled off/on [name;all]
         mode: Option<FilterMode>,
     },
+
+    /// Pair an devi/// The address of the devices that you want to connect withces with an specific address
     Pair{
+        /// The address of the devices that you want to pair with
         addr: Address,
     },
+
+    /// Connect with an device with an specific address
     Connect{
+        /// The address of the devices that you want to connect with
         addr: Address,
     },
+
+    /// Disconnect from an device with an specific address
     Disconnect{
+        /// The address of the devices you want to disconnect
         addr: Address,
     },
+
+    /// Remove an device
+    /// To be able to pair or connect with this devices again you need to discover it first
     RemoveDevice{
+        /// The address of the devices you want removed
         addr: Address,
     },
 }
@@ -138,7 +165,15 @@ async fn main() -> Result<()> {
 }
 
 
-pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContext,state_dir: &mut PathBuf ,sender: &mut Option<Sender<bool>>,repaint: &RepaintSignal, device_list: Arc<RwLock<Vec<ListedDevice>>>,mode_tx: &watch::Sender<FilterMode>) -> Result<Option<Sender<bool>>>{
+pub async fn call_commands(
+    args: Cli,
+    mut bluetooth_context: &mut BluetoothContext,
+    state_dir: &mut PathBuf,
+    sender: &mut Option<Sender<bool>>,
+    repaint: &RepaintSignal,
+    device_list: Arc<RwLock<Vec<ListedDevice>>>,
+    mode_tx: &watch::Sender<FilterMode>
+    ) -> Result<Option<Sender<bool>>>{
     match args.command{
         Commands::Status => print_status(&status(&bluetooth_context).await?)?,
         Commands::SetAdapter {adapter_name} => print_set_adapter_results(&set_adapter(&mut bluetooth_context,state_dir, &adapter_name).await?)?,
