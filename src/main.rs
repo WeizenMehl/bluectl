@@ -51,14 +51,14 @@ enum Commands{
     TogglePairable,
 
     /// Start/stop discovery, or change which devices are shown
-    /// Without MODE, discovery is toggled. With MODE while discovery is
-    /// running, only the filter changes
+    /// Without MODE, discovery is toggled. With MODE only the filter changes
+    /// Mode only works in the REPL.
     ToggleDiscoveryStream{
         /// Which devices to show; without it the discovery is toggled off/on [name;all]
         mode: Option<FilterMode>,
     },
 
-    /// Pair an devi/// The address of the devices that you want to connect withces with an specific address
+    /// Pair an deviece
     Pair{
         /// The address of the devices that you want to pair with
         addr: Address,

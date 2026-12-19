@@ -3,6 +3,11 @@ name = "bluectl"
 version = "0.1.0"
 edition = "2024"
 
+[profile.release]
+lto = true          # link-time optimization: smaller and faster, but builds take longer
+codegen-units = 1   # better optimization, slower build
+strip = true        # strip debug symbols, gives a much smaller binary
+
 [dependencies]
 anyhow = "1.0.104"
 args = "2.2.0"
