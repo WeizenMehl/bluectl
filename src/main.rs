@@ -2,6 +2,7 @@ use anyhow::Result;
 use bluectl::{
     BluetoothContext, connect, disconnect, init, pair, remove_device, set_adapter, status,
     toggle_discoverable, toggle_discovery, toggle_pairable, toggle_powered,
+    FilterMode, ListedDevice, track_discovered_devices,
 };
 use bluer::{Address};
 use clap::{CommandFactory, Parser, Subcommand};
@@ -12,12 +13,12 @@ use std::sync::{Arc, RwLock};
 use shlex::split;
 
 mod prompt;
-use prompt::{CustomPrompt, FilterMode, ListedDevice};
+use prompt::CustomPrompt;
 
 mod output;
 use output::{
     print_adapter_state_toggle, print_device_actions, print_discovery_stream,
-    print_set_adapter_results, print_status, discovery_status
+    print_set_adapter_results, print_status,
 
 };
 
@@ -159,7 +160,10 @@ pub async fn call_commands(args: Cli,mut bluetooth_context: &mut BluetoothContex
                         let redraw = repaint.clone();
 
                         tokio::spawn(async move {
-                            discovery_status(discovery_stream, &adapter, rx, device_list, redraw).await.expect("Couldnt start discovery");
+                            track_discovered_devices(discovery_stream, &adapter, rx, device_list, move || redraw.request_repaint())
+                                .await
+                                .expect("Couldnt start discovery");
+                            println!("Stopped discovery");
                         }); 
                     }
 

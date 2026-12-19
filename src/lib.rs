@@ -1,6 +1,8 @@
 use anyhow::Result;
 use bluer::{Adapter, AdapterEvent, Address, Device, Session};
-use futures::Stream;
+use futures::{Stream, StreamExt, pin_mut};
+use std::sync::{Arc, RwLock};
+use tokio::sync::oneshot::Receiver;
 use std::env::var_os;
 use std::fs::{self, create_dir_all, read_to_string, remove_dir_all};
 use std::path::PathBuf;
@@ -248,4 +250,71 @@ pub async fn remove_device(bluetooth_context:&BluetoothContext, addr:Address) ->
 
     bluetooth_context.adapter.remove_device(addr).await?;
     Ok((DeviceActionResult::DeviceRemoved,device))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum FilterMode {
+    #[default]
+    All,
+    Name,
+}
+
+impl FilterMode {
+    pub fn matches(&self, device: &ListedDevice) -> bool {
+        match self {
+            FilterMode::All => true,
+            FilterMode::Name => device.alias.replace('-', ":") != device.addr.to_string(),
+        }
+    }
+}
+
+pub struct ListedDevice{
+    pub alias: String,
+    pub addr: Address,
+}
+impl ListedDevice{
+    pub  async  fn new(alias: String, addr: Address) -> Self{
+        Self {
+            alias,
+            addr,
+        }
+    }
+}
+
+pub async fn track_discovered_devices(
+    discovery_stream: impl Stream<Item = AdapterEvent>,
+    adapter: &Adapter,
+    mut stop_rx: Receiver<bool>,
+    devices: Arc<RwLock<Vec<ListedDevice>>>,
+    on_change: impl Fn(),
+) -> Result<()> {
+    pin_mut!(discovery_stream);
+    loop {
+        tokio::select! {
+            Some(evt) = discovery_stream.next() => {
+                match evt {
+                    AdapterEvent::DeviceAdded(addr) => {
+                        let device = adapter.device(addr)?;
+                        let alias = device.alias().await?;
+                        let listed_device = ListedDevice::new(alias, device.address()).await;
+
+                        devices.write().unwrap().push(listed_device);
+                    }
+                    AdapterEvent::DeviceRemoved(addr) => {
+                        let mut devices_list = devices.write().unwrap();
+                        if let Some(index) = devices_list.iter().position(|x| x.addr == addr) {
+                            devices_list.remove(index);
+                        }
+                    }
+                    AdapterEvent::PropertyChanged(_property) => {}
+                }
+            }
+
+            _ = &mut stop_rx => {
+                devices.write().unwrap().retain(|x| x.alias.is_empty());
+                return Ok(());
+            }
+        }
+        on_change();
+    }
 }

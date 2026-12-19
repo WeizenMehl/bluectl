@@ -1,36 +1,7 @@
-use bluer::Address;
+use bluectl::{FilterMode, ListedDevice};
 use reedline::{Prompt};
 use std::{sync::{Arc,RwLock},borrow::Cow};
 use tokio::sync::watch;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
-pub enum FilterMode {
-    #[default]
-    All,
-    Name,
-}
-
-impl FilterMode {
-    pub fn matches(&self, device: &ListedDevice) -> bool {
-        match self {
-            FilterMode::All => true,
-            FilterMode::Name => device.alias.replace('-', ":") != device.addr.to_string(),
-        }
-    }
-}
-
-pub struct ListedDevice{
-    pub alias: String,
-    pub addr: Address,
-}
-impl ListedDevice{
-    pub  async  fn new(alias: String, addr: Address) -> Self{
-        Self {
-            alias,
-            addr,
-        }
-    }
-}
 
 pub struct CustomPrompt{
     pub device_list: Arc<RwLock<Vec<ListedDevice>>>,

@@ -1,12 +1,7 @@
-use std::sync::{Arc,RwLock};
 use anyhow::Result;
 use bluectl::{AdapterStatus, DeviceActionResult, SetAdapterResult, ToggleAdapterState};
 use bluer::{AdapterEvent, Device, Adapter};
 use futures::{Stream, StreamExt, pin_mut};
-use reedline::RepaintSignal;
-use tokio::sync::oneshot::Receiver;
-
-use crate::prompt::ListedDevice;
 
 pub fn print_status(adapters_states: &Vec<AdapterStatus>)-> Result<()>{
     for state in adapters_states{
@@ -44,59 +39,6 @@ pub async fn print_stream(evt: AdapterEvent,adapter:&Adapter) -> Result<()>{
         }
     }
     Ok(())
-}
-
-pub async fn discovery_status(discovery_stream:impl Stream<Item = AdapterEvent>, adapter:&Adapter,mut rx:Receiver<bool>, devices: Arc<RwLock<Vec<ListedDevice>>>, repaint: RepaintSignal) -> Result<()>{
-    pin_mut!(discovery_stream);
-    loop{
-        tokio::select! {
-            Some(evt) = discovery_stream.next() =>{
-                match evt{
-                    AdapterEvent::DeviceAdded(addr) => {
-                        let device = adapter.device(addr)?;
-                        let alias = device.alias().await?;
-                        let addr = device.address();
-
-                        let listed_device = ListedDevice::new(alias, addr).await;
-
-                        {
-                            let mut devices_list = devices.write().unwrap();
-                            devices_list.push(listed_device);
-                        }
-                    }
-                    AdapterEvent::DeviceRemoved(addr) => {
-                        let device = adapter.device(addr)?;
-                        {
-                        let mut devices_list = devices.write().unwrap();
-
-                        // this is not really efficent
-                        let index = devices_list.iter().position(|x| x.addr == device.address());
-                        match index{
-                            Some(index) => {
-                                devices_list.remove(index);
-                            }
-                            None => {}
-                        }
-                        }
-
-                    }
-                    AdapterEvent::PropertyChanged(_property) => {
-                        // hohnestly not sure what I should do here
-                    }
-                }
-            }
-
-            _ = &mut rx =>{
-                let mut devices_list = devices.write().unwrap();
-
-                devices_list.retain(|x| x.alias == "");
-
-                println!("Stopped discovery");
-                return Ok(());
-            }
-        }
-        repaint.request_repaint();
-    }
 }
 
 pub fn print_adapter_state_toggle(state: &ToggleAdapterState,feature:&str) -> Result<()>{
